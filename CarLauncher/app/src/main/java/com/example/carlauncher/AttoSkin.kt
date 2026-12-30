@@ -108,17 +108,16 @@ private fun Ico(v: ImageVector, size: Dp = 26.dp, tint: Color = Color.White, onC
 }
 
 @Composable
-fun AttoSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit) {
+fun AttoSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
     val ctx = LocalContext.current
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow()
-    var volDlg by remember { mutableStateOf(false) }
     var rename by remember { mutableStateOf(false) }
     val k = if (d.useMph) 0.621371f else 1f
     val su = if (d.useMph) "mph" else "km/h"; val du = if (d.useMph) "mi" else "km"
     val spd = (d.speed * k).roundToInt()
     val hours = d.tripSec / 3600f
     val avg = if (d.tripSec > 30 && d.tripKm > 0.05f) "%.0f".format(d.tripKm / hours * k) else "--"
-    val modeName = listOf("Eco", "Normal", "Sport")
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0B1226), Color(0xFF070B18), Color(0xFF02040A))))) {
         val H = maxHeight
         Canvas(Modifier.fillMaxSize()) {
@@ -139,25 +138,22 @@ fun AttoSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit) {
                 Icon(Icons.Outlined.DirectionsCar, null, tint = Color.White, modifier = Modifier.size(30.dp))
                 Text("$spd $su", color = Dim, fontSize = 10.sp)
             }
-            Text(if (d.live) "READY" else "DEMO", color = if (d.live) Color(0xFF22E05A) else Color(0xFFFFB020), fontSize = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
+            Text(if (d.live) "GPS" else "NO GPS", color = if (d.live) Color(0xFF22E05A) else Color(0xFFFFB020), fontSize = 24.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 4.dp))
             Icon(Icons.Outlined.Speed, null, tint = Color.White, modifier = Modifier.padding(top = 6.dp).size(30.dp).clickable { d.useMph = !d.useMph })
             Box(Modifier.padding(top = 6.dp)) { ParkIcon(d.speed < 1f, 30.dp) }
         }
         // ---- top-right cluster
         Row(Modifier.align(Alignment.TopEnd).padding(end = 26.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clickable { d.ventTop = !d.ventTop }) { FanIcon(if (d.ventTop) 2 else 0, 24.dp, if (d.ventTop) AccentOn else Color.White) }
+            SlotIco(d, "atto.t1", cb, 24.dp, Color.White, AccentOn)
             Ico(Icons.Outlined.NotificationsActive, 24.dp) { go(ctx, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName), "Can't open notifications") }
-            Ico(Icons.Outlined.GridView, 24.dp) { onThemes() }
-            Ico(Icons.Outlined.Videocam, 24.dp) { go(ctx, Intent(MediaStore.ACTION_VIDEO_CAPTURE), "No camera app") }
-            Ico(Icons.AutoMirrored.Outlined.VolumeUp, 24.dp) { volDlg = true }
-            Ico(Icons.Outlined.Language, 24.dp) { go(ctx, Intent(Settings.ACTION_WIRELESS_SETTINGS), "Can't open network settings") }
+            Ico(Icons.Outlined.Palette, 24.dp) { onThemes() }
+            SlotIco(d, "atto.t2", cb, 24.dp, Color.White, AccentOn)
+            Ico(Icons.AutoMirrored.Outlined.VolumeUp, 24.dp) { d.showVolumeUi() }
+            SlotIco(d, "atto.t3", cb, 24.dp, Color.White, AccentOn)
             Text(SimpleDateFormat("HH:mm", Locale.US).format(now), color = Color.White, fontSize = 20.sp)
         }
         // ---- left panel
         Column(Modifier.align(Alignment.CenterStart).padding(start = 26.dp).offset(y = -H * .03f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Energy Consumption", color = Color.White, fontSize = 15.sp)
-            Row(verticalAlignment = Alignment.Bottom) { Text("—", color = Color.White, fontSize = 18.sp); Text("  kWh/100km", color = Color.White, fontSize = 17.sp) }
-            Row(verticalAlignment = Alignment.Bottom) { Text("—", color = Color.White, fontSize = 18.sp); Text("  L/100km", color = Color.White, fontSize = 17.sp) }
             Spacer(Modifier.height(4.dp))
             Text(if (d.tempC != null) "${d.tempC}°C" else "°C", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
             Row(verticalAlignment = Alignment.Bottom) { Text("${d.battPct}", color = Color.White, fontSize = 18.sp); Text("  %", color = Color.White, fontSize = 17.sp) }
@@ -185,33 +181,28 @@ fun AttoSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit) {
         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = H * .17f).fillMaxWidth().height(1.dp).background(Color(0x22FFFFFF)))
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(H * .17f).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Ico(Icons.Outlined.Home, 28.dp) { onApps() }
-            Ico(Icons.Outlined.PhotoCamera, 28.dp) { go(ctx, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "No camera app") }
-            Box(Modifier.clickable { d.defFront = !d.defFront }) { DefrostIcon(true, d.defFront, 28.dp) }
+            SlotIco(d, "atto.1", cb, 28.dp, Color.White, AccentOn)
+            SlotIco(d, "atto.2", cb, 28.dp, Color.White, AccentOn)
             Ico(Icons.Outlined.DirectionsCar, 28.dp) { rename = true }
             Box(Modifier.width(1.dp).height(30.dp).background(Color(0x33FFFFFF)))
-            TempControl(d.tempL, { d.tempL = (d.tempL - .5f).coerceAtLeast(16f) }, { d.tempL = (d.tempL + .5f).coerceAtMost(30f) })
-            Box(Modifier.clickable { d.fanLevel = (d.fanLevel + 1) % 4 }) { FanIcon(d.fanLevel, 28.dp, if (d.fanLevel > 0) AccentOn else Color.White) }
-            TempControl(d.tempR, { d.tempR = (d.tempR - .5f).coerceAtLeast(16f) }, { d.tempR = (d.tempR + .5f).coerceAtMost(30f) })
+            TempControl("vol ${d.volPct}", { d.volStep(-.05f) }, { d.volStep(.05f) })
+            SlotIco(d, "atto.3", cb, 28.dp, Color.White, AccentOn)
+            TempControl("lcd ${d.brightPct}", { d.brightStep(-.1f) }, { d.brightStep(.1f) })
             Box(Modifier.width(1.dp).height(30.dp).background(Color(0x33FFFFFF)))
-            Box(Modifier.clickable { d.defRear = !d.defRear }) { DefrostIcon(false, d.defRear, 28.dp) }
-            Ico(Icons.Outlined.Phone, 28.dp) { go(ctx, Intent(Intent.ACTION_DIAL), "No dialer") }
-            Ico(Icons.Outlined.DirectionsCar, 28.dp, if (d.driveMode == 2) Color(0xFFFF6B4A) else if (d.driveMode == 0) Color(0xFF22E05A) else Color.White) {
-                d.driveMode = (d.driveMode + 1) % 3; Toast.makeText(ctx, "Drive mode: ${modeName[d.driveMode]}", Toast.LENGTH_SHORT).show()
-            }
-            Ico(if (d.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, 28.dp, if (d.locked) Color.White else AccentOn) {
-                d.locked = !d.locked; Toast.makeText(ctx, if (d.locked) "Doors locked" else "Doors unlocked", Toast.LENGTH_SHORT).show()
-            }
+            SlotIco(d, "atto.4", cb, 28.dp, Color.White, AccentOn)
+            SlotIco(d, "atto.5", cb, 28.dp, Color.White, AccentOn)
+            SlotIco(d, "atto.6", cb, 28.dp, Color.White, AccentOn)
+            SlotIco(d, "atto.7", cb, 28.dp, Color.White, AccentOn)
         }
-        if (volDlg) VolumeDialog(d) { volDlg = false }
         if (rename) RenameDialog(d.carName, { d.renameCar(it) }) { rename = false }
     }
 }
 
 @Composable
-private fun TempControl(v: Float, dec: () -> Unit, inc: () -> Unit) {
+private fun TempControl(text: String, dec: () -> Unit, inc: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Icon(Icons.Default.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(26.dp).clickable(onClick = dec))
-        Text("%.1f".format(v), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Light)
+        Text(text, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
         Icon(Icons.Default.ChevronRight, null, tint = Color.White, modifier = Modifier.size(26.dp).clickable(onClick = inc))
     }
 }

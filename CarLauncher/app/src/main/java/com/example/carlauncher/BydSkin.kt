@@ -62,6 +62,7 @@ private fun GCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
 @Composable
 fun BydSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
     val ctx = LocalContext.current
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow()
     val k = if (d.useMph) 0.621371f else 1f
     val su = if (d.useMph) "mph" else "km/h"
@@ -70,25 +71,24 @@ fun BydSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> U
         val H = maxHeight
         Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp)) {
             // ---- status bar
-            Row(Modifier.fillMaxWidth().weight(.11f), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (d.speed < 1f) "P" else "D", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(10.dp))
-                Text(if (d.live) "READY" else "DEMO", color = if (d.live) BGreen else Color(0xFFFFB020), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text(if (d.live) "GPS" else "NO GPS", color = if (d.live) BGreen else Color(0xFFFFB020), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.weight(1f))
                 Text(SimpleDateFormat("HH:mm", Locale.US).format(now), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Light)
                 Spacer(Modifier.weight(1f))
                 d.tempC?.let { Text("$it°C", color = Color.White, fontSize = 13.sp); Spacer(Modifier.width(12.dp)) }
-                Icon(Icons.Default.Wifi, null, tint = if (d.wifiOn) Color.White else Color(0xFF445066), modifier = Modifier.size(17.dp))
+                Icon(Icons.Default.Wifi, null, tint = if (d.wifiOn) Color.White else Color(0xFF445066), modifier = Modifier.size(17.dp).clickable { go(ctx, Intent(Settings.ACTION_WIFI_SETTINGS), "Can't open Wi-Fi settings") })
                 Spacer(Modifier.width(10.dp))
-                Icon(Icons.Default.Bluetooth, null, tint = if (d.btOn) Color.White else Color(0xFF445066), modifier = Modifier.size(17.dp))
+                Icon(Icons.Default.Bluetooth, null, tint = if (d.btOn) Color.White else Color(0xFF445066), modifier = Modifier.size(17.dp).clickable { go(ctx, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Can't open Bluetooth settings") })
                 Spacer(Modifier.width(12.dp))
-                Icon(if (d.locked) Icons.Default.Lock else Icons.Default.LockOpen, null, tint = if (d.locked) Color.White else BBlue,
-                    modifier = Modifier.size(19.dp).clickable { d.locked = !d.locked; Toast.makeText(ctx, if (d.locked) "Doors locked" else "Doors unlocked", Toast.LENGTH_SHORT).show() })
+                SlotIco(d, "byd.dnd", cb, 19.dp, Color.White, BBlue)
                 Spacer(Modifier.width(12.dp))
-                Icon(Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(19.dp).clickable(onClick = onThemes))
+                Icon(Icons.Default.Palette, null, tint = Color.White, modifier = Modifier.size(19.dp).clickable(onClick = onThemes))
             }
             // ---- main
-            Row(Modifier.fillMaxWidth().weight(.75f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f).padding(top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // left: vehicle
                 GCard(Modifier.weight(.46f).fillMaxHeight()) {
                     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x553D8BFF), Color.Transparent), Offset(300f, 420f), 520f)))
@@ -103,7 +103,7 @@ fun BydSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> U
                         BStat("BATTERY", "${d.battPct}%")
                         BStat("TRIP", "%.1f %s".format(d.tripKm * k, if (d.useMph) "mi" else "km"))
                         BStat("TIME", fmtTrip(d.tripSec))
-                        BStat("MODE", listOf("ECO", "NORMAL", "SPORT")[d.driveMode.coerceIn(0, 2)])
+                        BStat("ALT", "${d.altitude.roundToInt()} m")
                     }
                 }
                 // right: cards
@@ -145,26 +145,26 @@ fun BydSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> U
                     }
                     GCard(Modifier.fillMaxWidth().weight(.26f)) {
                         Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                            BTemp(d.tempL, { d.tempL = (d.tempL - .5f).coerceAtLeast(16f) }, { d.tempL = (d.tempL + .5f).coerceAtMost(30f) })
-                            Icon(Icons.Default.Air, null, tint = if (d.fanLevel > 0) BBlue else Color.White, modifier = Modifier.size(24.dp).clickable { d.fanLevel = (d.fanLevel + 1) % 4 })
-                            Text(if (d.fanLevel == 0) "OFF" else "FAN ${d.fanLevel}", color = BDim, fontSize = 10.sp)
-                            Icon(Icons.Default.Window, null, tint = if (d.defFront) BBlue else Color.White, modifier = Modifier.size(22.dp).clickable { d.defFront = !d.defFront })
-                            BTemp(d.tempR, { d.tempR = (d.tempR - .5f).coerceAtLeast(16f) }, { d.tempR = (d.tempR + .5f).coerceAtMost(30f) })
+                            BTemp("VOL ${d.volPct}", { d.volStep(-.05f) }, { d.volStep(.05f) })
+                            SlotIco(d, "byd.torch", cb, 24.dp, Color.White, BBlue)
+                            Text(rememberSlot(d, "byd.torch", cb).label, color = BDim, fontSize = 10.sp, maxLines = 1, modifier = Modifier.widthIn(max = 70.dp))
+                            SlotIco(d, "byd.hot", cb, 22.dp, Color.White, BBlue)
+                            BTemp("LCD ${d.brightPct}", { d.brightStep(-.1f) }, { d.brightStep(.1f) })
                         }
                     }
                 }
             }
             // ---- dock
-            GCard(Modifier.fillMaxWidth().weight(.14f).padding(top = 0.dp)) {
+            GCard(Modifier.fillMaxWidth().height(58.dp)) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     BDock(Icons.Default.Home, "Home") { onApps() }
-                    BDock(Icons.Default.Navigation, "Navi", onNav)
-                    BDock(Icons.Default.MusicNote, "Music") { d.playPause() }
-                    BDock(Icons.Default.Phone, "Phone") { go(ctx, Intent(Intent.ACTION_DIAL), "No dialer") }
-                    BDock(Icons.Default.PhotoCamera, "Camera") { go(ctx, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "No camera app") }
-                    BDock(Icons.Default.PhoneAndroid, "Android Auto") { goPkg(ctx, "com.google.android.projection.gearhead", "Android Auto unavailable") }
-                    BDock(Icons.Default.Bluetooth, "Bluetooth") { go(ctx, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Can't open Bluetooth") }
-                    BDock(Icons.Default.Settings, "Settings") { go(ctx, Intent(Settings.ACTION_SETTINGS), "Can't open Settings") }
+                    BSlot(d, "byd.1", cb)
+                    BSlot(d, "byd.2", cb)
+                    BSlot(d, "byd.3", cb)
+                    BSlot(d, "byd.4", cb)
+                    BSlot(d, "byd.5", cb)
+                    BSlot(d, "byd.6", cb)
+                    BSlot(d, "byd.7", cb)
                     BDock(Icons.Default.Apps, "Apps", onApps)
                 }
             }
@@ -182,11 +182,20 @@ private fun BStat(k: String, v: String) {
 }
 
 @Composable
-private fun BTemp(v: Float, dec: () -> Unit, inc: () -> Unit) {
+private fun BTemp(text: String, dec: () -> Unit, inc: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.ChevronLeft, null, tint = Color.White, modifier = Modifier.size(22.dp).clickable(onClick = dec))
-        Text("%.1f".format(v), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Light)
+        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Light)
         Icon(Icons.Default.ChevronRight, null, tint = Color.White, modifier = Modifier.size(22.dp).clickable(onClick = inc))
+    }
+}
+
+@Composable
+private fun BSlot(d: CarData, key: String, cb: Cb) {
+    val s = rememberSlot(d, key, cb)
+    Column(Modifier.clickable(onClick = s.run).padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        SlotGlyph(s, 22.dp, Color(0xFFE8EEFA))
+        Text(s.label.substringBefore(" settings").substringBefore(" /"), color = BDim, fontSize = 8.sp, maxLines = 1)
     }
 }
 

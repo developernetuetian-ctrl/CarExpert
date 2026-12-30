@@ -58,17 +58,17 @@ private fun MediaRow(d: CarData, extraLeft: @Composable () -> Unit = {}, extraRi
 }
 
 @Composable
-fun ShowroomSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit) {
+fun ShowroomSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow(); val cal = Calendar.getInstance().apply { time = now }
     val dateStr = android.text.format.DateFormat.format("EEEE, d MMMM", now).toString().uppercase()
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
         val H = maxHeight
-        Sparkline(Modifier.align(Alignment.CenterStart).offset(y = -H * .27f).fillMaxWidth(.4f).height(H * .16f), d.playing)
         HeaderPanel(Modifier.align(Alignment.TopCenter)) {
             Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Default.MusicNote, { d.playPause() }, 20, Color(0xFFB0B0B8))
+                SlotIco(d, "sr.music", cb, 20.dp, Color(0xFFB0B0B8), Color.White)
                 Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF2A2A2E)), contentAlignment = Alignment.Center) { IconBtn(Icons.Default.Home, onApps, 22) }
-                IconBtn(Icons.Default.StarBorder, onThemes, 20, Color(0xFFB0B0B8))
+                SlotIco(d, "sr.star", cb, 20.dp, Color(0xFFB0B0B8), Color.White)
             }
         }
         Column(Modifier.align(Alignment.TopEnd).padding(end = 10.dp, top = 4.dp), horizontalAlignment = Alignment.End) {
@@ -84,7 +84,7 @@ fun ShowroomSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit) {
             Text("SPEED", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Num, letterSpacing = 1.sp,
                 modifier = Modifier.clip(SlantTag).background(Color(0xFF5A5A60)).padding(start = 12.dp, end = 26.dp, top = 2.dp, bottom = 2.dp))
             Text("${d.speed.roundToInt()}", color = Color.White, fontSize = 52.sp, fontWeight = FontWeight.Bold, fontFamily = Num, lineHeight = 52.sp, modifier = Modifier.padding(start = 36.dp))
-            Text(if (d.live) "Km/H" else "Km/H · DEMO", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 52.dp))
+            Text("Km/H", color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(start = 52.dp))
         }
         Column(Modifier.align(Alignment.CenterEnd).offset(y = -H * .08f), horizontalAlignment = Alignment.End) {
             Text("TRIP", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = Num, letterSpacing = 1.sp,
@@ -93,13 +93,13 @@ fun ShowroomSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit) {
             Text("%.2f Km".format(d.tripKm), color = Color(0xFFB0B0B8), fontSize = 12.sp, fontFamily = Num, modifier = Modifier.padding(end = 18.dp))
         }
         Row(Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            listOf(Icons.Default.SatelliteAlt to (if (d.live) "FIX" else "0/0"), Icons.Default.Terrain to "${d.altitude.roundToInt()} m", Icons.Default.Explore to "${d.heading.roundToInt()}° ${listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[((d.heading + 22.5f) / 45f).toInt() % 8]}").forEach { (ic, v) ->
+            listOf(Icons.Default.SatelliteAlt to (if (d.live) (if (d.sats > 0) "${d.sats} SAT" else "FIX") else "--"), Icons.Default.Terrain to "${d.altitude.roundToInt()} m", Icons.Default.Explore to "${d.heading.roundToInt()}° ${listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[((d.heading + 22.5f) / 45f).toInt() % 8]}").forEach { (ic, v) ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(ic, null, tint = Color(0xFFB0B0B8), modifier = Modifier.size(14.dp)); Text(v, color = Color.White, fontSize = 10.sp, fontFamily = Num) }
             }
         }
         Row(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("CARDASH", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, fontFamily = Num, modifier = Modifier.padding(end = 10.dp))
-            IconBtn(Icons.Default.WbSunny, onThemes, 28); IconBtn(Icons.Default.Apps, onApps, 28); IconBtn(Icons.Default.Settings, onThemes, 28)
+            SlotIco(d, "sr.sun", cb, 28.dp); IconBtn(Icons.Default.Apps, onApps, 28); IconBtn(Icons.Default.Palette, onThemes, 28)
         }
         HeaderPanel(Modifier.align(Alignment.BottomCenter), fromTop = false) {
             Row(horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -113,18 +113,17 @@ fun ShowroomSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit) {
 
 @Composable
 fun TunnelSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow(); val cal = Calendar.getInstance().apply { time = now }
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
         val H = maxHeight; val big = H * .56f
         Bezel(Modifier.fillMaxSize())
-        SideBars(d.playing, Modifier.align(Alignment.CenterStart).width(22.dp).height(H * .55f).offset(y = H * .1f))
-        SideBars(d.playing, Modifier.align(Alignment.CenterEnd).width(22.dp).height(H * .55f).offset(y = H * .1f), fromRight = true)
         Row(Modifier.align(Alignment.TopStart).padding(start = 40.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("RAM", color = Color(0xFF8A8A92), fontSize = 8.sp); Spacer(Modifier.width(4.dp))
             Box(Modifier.width(90.dp).height(4.dp).background(Color(0xFF2A2A2E))) { Box(Modifier.fillMaxHeight().fillMaxWidth(d.ram).background(Orange)) }
         }
         Row(Modifier.align(Alignment.TopEnd).padding(end = 40.dp, top = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(90.dp).height(4.dp).background(Color(0xFF2A2A2E))) { Box(Modifier.fillMaxHeight().fillMaxWidth(if (d.live) 1f else .1f).background(Color(0xFF2EC24A))) }
+            Box(Modifier.width(90.dp).height(4.dp).background(Color(0xFF2A2A2E))) { Box(Modifier.fillMaxHeight().fillMaxWidth(if (d.live) 1f else 0f).background(Color(0xFF2EC24A))) }
             Spacer(Modifier.width(4.dp)); Text("GPS", color = Color(0xFF8A8A92), fontSize = 8.sp)
         }
         Row(Modifier.fillMaxSize().padding(horizontal = 30.dp).padding(top = 12.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -137,9 +136,9 @@ fun TunnelSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -
                 HeaderPanel(Modifier.offset(y = (-12).dp)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            IconBtn(Icons.Default.Map, onNav, 16, Color(0xFFB0B0B8))
+                            SlotIco(d, "tn.map", cb, 16.dp, Color(0xFFB0B0B8), Color.White)
                             Text("%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = Num)
-                            IconBtn(Icons.Default.SignalCellularAlt, {}, 16, Color(0xFFB0B0B8))
+                            SlotIco(d, "tn.sig", cb, 16.dp, Color(0xFFB0B0B8), Color.White)
                         }
                         WeekStrip(cal)
                     }
@@ -159,10 +158,10 @@ fun TunnelSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).fillMaxWidth(.86f), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Default.MusicNote, { d.playPause() }); MediaBar(d, showTitle = false); IconBtn(Icons.Default.Repeat, {})
+                SlotIco(d, "tn.music", cb, 26.dp); MediaBar(d, showTitle = false); SlotIco(d, "tn.rep", cb, 26.dp)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Default.PhotoCamera, {}); IconBtn(Icons.Default.Mic, {}); IconBtn(Icons.Default.Settings, onThemes); IconBtn(Icons.Default.Apps, onApps)
+                SlotIco(d, "tn.cam", cb, 26.dp); SlotIco(d, "tn.mic", cb, 26.dp); IconBtn(Icons.Default.Palette, onThemes); IconBtn(Icons.Default.Apps, onApps)
             }
         }
     }
@@ -181,15 +180,14 @@ private fun WeekStrip(cal: Calendar) {
 
 @Composable
 fun RoadmapSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit, classic: Boolean) {
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow(); val cal = Calendar.getInstance().apply { time = now }
     BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
         val H = maxHeight; val big = H * .6f
         Bezel(Modifier.fillMaxSize())
-        CornerBars(d.playing, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 10.dp).width(60.dp).height(H * .22f))
-        CornerBars(d.playing, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp).width(60.dp).height(H * .22f), mirror = true)
-        SidePanel(Icons.Default.Autorenew, {}, true, Modifier.align(Alignment.CenterStart))
-        SidePanel(Icons.Default.Autorenew, {}, false, Modifier.align(Alignment.CenterEnd))
-        Icon(Icons.Default.Settings, null, tint = Color(0xFF8A8A92), modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp).size(14.dp).clickable(onClick = onThemes))
+        run { val sl = rememberSlot(d, "rm.l", cb); SidePanel(sl.run, true, Modifier.align(Alignment.CenterStart)) { SlotGlyph(sl, 22.dp, Color(0xFFB0B0B8)) } }
+        run { val sr = rememberSlot(d, "rm.r", cb); SidePanel(sr.run, false, Modifier.align(Alignment.CenterEnd)) { SlotGlyph(sr, 22.dp, Color(0xFFB0B0B8)) } }
+        Icon(Icons.Default.Palette, null, tint = Color(0xFF8A8A92), modifier = Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 14.dp).size(14.dp).clickable(onClick = onThemes))
         Row(Modifier.fillMaxSize().padding(horizontal = 40.dp).padding(top = 10.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 AnalogSpeedo(d.speed, big)
@@ -213,36 +211,37 @@ fun RoadmapSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () 
                     val ic = d.navIcon
                     if (d.navManeuver.isNotEmpty()) Icon(maneuverVector(d.navManeuver), null, tint = Color.White, modifier = Modifier.size(30.dp)) else if (ic != null) androidx.compose.foundation.Image(ic, null, Modifier.size(30.dp)) else Icon(Icons.Default.TurnRight, null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
-                RoadCar(d.speed, false, Modifier.fillMaxWidth().weight(1f).padding(bottom = 42.dp), skyline = false)
+                RoadCar(d.speed, false, Modifier.fillMaxWidth().weight(1f).padding(bottom = 42.dp), skyline = false, rear = true)
             }
             if (classic) Box(Modifier.weight(1f).padding(top = 6.dp), contentAlignment = Alignment.TopCenter) { AnalogClock(big, light = true) }
             else Box(Modifier.weight(1.15f).fillMaxHeight().padding(top = 34.dp, bottom = 44.dp)) { MapPanel(d, Modifier.fillMaxSize()); if (d.route == null) Box(Modifier.fillMaxSize().clickable(onClick = onNav)) }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Icons.Default.Apps, onApps); MediaBar(d, showTitle = false); IconBtn(Icons.Default.Repeat, {})
+            IconBtn(Icons.Default.Apps, onApps); MediaBar(d, showTitle = false); SlotIco(d, "rm.rep", cb, 26.dp)
         }
     }
 }
 
 @Composable
 fun SplitMapSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow(); val cal = Calendar.getInstance().apply { time = now }
     Row(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2E2E31), Color(0xFF060607))))) {
         Column(Modifier.weight(.8f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.weight(1f))
                 Text("%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE)), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = Num)
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { IconBtn(Icons.Default.Settings, onThemes, 22) }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { IconBtn(Icons.Default.Palette, onThemes, 22) }
             }
             NavBlock(d, speedSize = 46, onClick = onNav)
-            RoadCar(d.speed, false, Modifier.fillMaxWidth().weight(1f), skyline = true)
+            RoadCar(d.speed, false, Modifier.fillMaxWidth().weight(1f), skyline = true, rear = true)
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                IconBtn(Icons.Default.MusicNote, { d.playPause() }); IconBtn(Icons.Default.Home, onApps); IconBtn(Icons.Default.StarBorder, onThemes)
+                SlotIco(d, "sm.music", cb, 26.dp); IconBtn(Icons.Default.Home, onApps); SlotIco(d, "sm.star", cb, 26.dp)
             }
         }
         Box(Modifier.weight(1.2f).fillMaxHeight()) {
             MapPanel(d, Modifier.fillMaxSize())
-            Icon(Icons.Default.Contrast, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp))
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { SlotIco(d, "sm.contrast", cb, 20.dp) }
         }
     }
 }

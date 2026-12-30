@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- speedometer arc -->
+    <path android:pathData="M32,70 A26,26 0 1 1 76,70" android:strokeColor="#FF2EE0B0" android:strokeWidth="4" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <path android:pathData="M54,54 L64,38" android:strokeColor="#FFFF5A4E" android:strokeWidth="3.5" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <!-- car silhouette -->
+    <path android:pathData="M32,72 L36,62 Q37,60 40,60 L68,60 Q71,60 72,62 L76,72 L76,76 Q76,78 74,78 L70,78 Q68,78 68,76 L68,74 L40,74 L40,76 Q40,78 38,78 L34,78 Q32,78 32,76 Z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M39,66 L42,62 L66,62 L69,66 Z" android:fillColor="#FF1B2A44" />
+    <path android:pathData="M37,69 m-2,0 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0 M71,69 m-2,0 a2,2 0 1 0 4,0 a2,2 0 1 0 -4,0" android:fillColor="#FFFFC247" />
+</vector>

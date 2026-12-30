@@ -224,22 +224,7 @@ fun MediaBar(d: CarData, modifier: Modifier = Modifier, showTitle: Boolean = tru
 }
 
 @Composable
-fun SideBars(playing: Boolean, modifier: Modifier = Modifier, fromRight: Boolean = false) {
-    var t by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) { while (true) { t += .18f; delay(60) } }
-    Canvas(modifier) {
-        val rows = 16; val rh = size.height / rows
-        for (i in 0 until rows) {
-            val f = if (playing) abs(sin(t * 1.3f + i * .8f)) * .75f + .2f else .12f
-            val col = lerp(Color(0xFFE53935), Color(0xFF2EC24A), i / (rows - 1f))
-            val len = size.width * f
-            drawRect(col.copy(alpha = if (playing) .95f else .4f), Offset(if (fromRight) size.width - len else 0f, i * rh + rh * .12f), Size(len, rh * .76f))
-        }
-    }
-}
-
-@Composable
-fun RoadCar(speed: Float, tunnel: Boolean, modifier: Modifier = Modifier, accent: Color = Color(0xFF3DA5FF), skyline: Boolean = false) {
+fun RoadCar(speed: Float, tunnel: Boolean, modifier: Modifier = Modifier, accent: Color = Color(0xFF3DA5FF), skyline: Boolean = false, rear: Boolean = false) {
     var phase by remember { mutableFloatStateOf(0f) }
     val sp by rememberUpdatedState(speed)
     LaunchedEffect(Unit) {
@@ -249,7 +234,8 @@ fun RoadCar(speed: Float, tunnel: Boolean, modifier: Modifier = Modifier, accent
             last = n
         }
     }
-    Canvas(modifier) {
+    Box(modifier) {
+    Canvas(Modifier.fillMaxSize()) {
         val w = size.width; val h = size.height; val hy = h * .25f; val cx = w / 2
         drawRect(Brush.radialGradient(listOf(Color(0xFF55555C).copy(alpha = .55f), Color.Transparent), Offset(cx, hy), w * .5f), Offset(0f, 0f), Size(w, h))
         if (skyline) {
@@ -272,6 +258,7 @@ fun RoadCar(speed: Float, tunnel: Boolean, modifier: Modifier = Modifier, accent
             val rw = w * .95f * s + w * .03f; val rh = (h - hy) * .95f * s + h * .03f
             drawRoundRect(accent.copy(alpha = (1f - s * .6f) * .8f), Offset(cx - rw / 2, hy - rh * .25f + rh * .1f), Size(rw, rh), CornerRadius(rw * .1f), style = Stroke(1.5f + 3f * s))
         }
+        if (rear) return@Canvas
         val cw = w * .30f; val ch = cw * .62f; val by = h * .985f
         drawOval(Color.Black.copy(alpha = .6f), Offset(cx - cw * .6f, by - ch * .15f), Size(cw * 1.2f, ch * .3f))
         for (sx in listOf(-1, 1)) drawRoundRect(Color(0xFF050506), Offset(cx + sx * cw * .5f - cw * .07f, by - ch * .32f), Size(cw * .14f, ch * .32f), CornerRadius(4f))
@@ -286,6 +273,9 @@ fun RoadCar(speed: Float, tunnel: Boolean, modifier: Modifier = Modifier, accent
         drawPath(win, Color(0xFF08080A))
         for (sx in listOf(-1, 1)) drawRoundRect(Color(0xFFFF2A2A), Offset(cx + sx * cw * .36f - cw * .13f, by - ch * .5f), Size(cw * .26f, ch * .09f), CornerRadius(3f))
         drawRoundRect(Color.White.copy(alpha = .25f), Offset(cx - cw * .5f, by - ch * .62f), Size(cw, ch * .5f), CornerRadius(cw * .1f), style = Stroke(1.5f))
+    }
+    if (rear) androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.car_rear), null,
+        Modifier.align(Alignment.BottomCenter).fillMaxHeight(.42f).padding(bottom = 2.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
     }
 }
 

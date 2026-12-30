@@ -53,10 +53,10 @@ private fun TIco(v: ImageVector, size: Dp = 24.dp, tint: Color = Color.White, on
 }
 
 @Composable
-private fun TTemp(v: Float, dec: () -> Unit, inc: () -> Unit) {
+private fun TTemp(text: String, dec: () -> Unit, inc: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.ChevronLeft, null, tint = TGray, modifier = Modifier.size(22.dp).clickable(onClick = dec))
-        Text("%.1f".format(v), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+        Text(text, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
         Icon(Icons.Default.ChevronRight, null, tint = TGray, modifier = Modifier.size(22.dp).clickable(onClick = inc))
     }
 }
@@ -64,29 +64,26 @@ private fun TTemp(v: Float, dec: () -> Unit, inc: () -> Unit) {
 @Composable
 fun TeslaSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
     val ctx = LocalContext.current
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow()
     var rename by remember { mutableStateOf(false) }
-    var volDlg by remember { mutableStateOf(false) }
     val k = if (d.useMph) 0.621371f else 1f
     val su = if (d.useMph) "mph" else "km/h"
     val spd = (d.speed * k).roundToInt()
     val gear = if (d.speed < 1f) "P" else "D"
-    val modeName = listOf("Chill", "Standard", "Sport")
 
     BoxWithConstraints(Modifier.fillMaxSize().background(TBg)) {
         val H = maxHeight
         // ---- top status bar
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().height(H * .1f).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            TIco(if (d.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, 18.dp, if (d.locked) Color.White else TBlue) {
-                d.locked = !d.locked; Toast.makeText(ctx, if (d.locked) "Doors locked" else "Doors unlocked", Toast.LENGTH_SHORT).show()
-            }
+            SlotIco(d, "tesla.top", cb, 18.dp, Color.White, TBlue)
             Text(d.carName, color = Color.White, fontSize = 13.sp, modifier = Modifier.clickable { rename = true })
             Spacer(Modifier.weight(1f))
             Text(SimpleDateFormat("h:mm a", Locale.US).format(now).lowercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             d.tempC?.let { Text("$it°C", color = Color.White, fontSize = 13.sp) }
-            Icon(Icons.Outlined.Wifi, null, tint = if (d.wifiOn) Color.White else Color(0xFF4A4C50), modifier = Modifier.size(16.dp))
-            Icon(Icons.Outlined.Bluetooth, null, tint = if (d.btOn) Color.White else Color(0xFF4A4C50), modifier = Modifier.size(16.dp))
-            TIco(Icons.Outlined.Settings, 18.dp, TGray) { onThemes() }
+            TIco(Icons.Outlined.Wifi, 16.dp, if (d.wifiOn) Color.White else Color(0xFF4A4C50)) { tgo(ctx, Intent(Settings.ACTION_WIFI_SETTINGS), "Can't open Wi-Fi settings") }
+            TIco(Icons.Outlined.Bluetooth, 16.dp, if (d.btOn) Color.White else Color(0xFF4A4C50)) { tgo(ctx, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Can't open Bluetooth settings") }
+            TIco(Icons.Outlined.Palette, 18.dp, TGray) { onThemes() }
         }
 
         // ---- left: vehicle panel
@@ -110,8 +107,8 @@ fun TeslaSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () ->
                 CarViewer(Modifier.align(Alignment.Center).fillMaxSize().padding(bottom = 6.dp))
             }
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("TRIP" to "%.1f %s".format(d.tripKm * k, if (d.useMph) "mi" else "km"), "TIME" to "%d:%02d".format(d.tripSec / 3600, d.tripSec / 60 % 60), "MODE" to modeName[d.driveMode.coerceIn(0, 2)]).forEach { (a, b) ->
-                    Column(Modifier.clickable { if (a == "TRIP") d.resetTrip() else if (a == "MODE") { d.driveMode = (d.driveMode + 1) % 3 } }) {
+                listOf("TRIP" to "%.1f %s".format(d.tripKm * k, if (d.useMph) "mi" else "km"), "TIME" to "%d:%02d".format(d.tripSec / 3600, d.tripSec / 60 % 60), "ALT" to "${d.altitude.roundToInt()} m").forEach { (a, b) ->
+                    Column(Modifier.clickable { if (a == "TRIP") d.resetTrip() }) {
                         Text(a, color = TGray, fontSize = 9.sp, letterSpacing = 1.sp)
                         Text(b, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Light)
                     }
@@ -143,20 +140,17 @@ fun TeslaSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () ->
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).offset(y = -H * .14f).background(TLine))
         Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(H * .14f).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             TIco(Icons.Outlined.DirectionsCar, 26.dp) { rename = true }
-            TTemp(d.tempL, { d.tempL = (d.tempL - .5f).coerceAtLeast(16f) }, { d.tempL = (d.tempL + .5f).coerceAtMost(30f) })
-            TIco(Icons.Outlined.Air, 24.dp, if (d.fanLevel > 0) TBlue else Color.White) { d.fanLevel = (d.fanLevel + 1) % 4 }
-            TTemp(d.tempR, { d.tempR = (d.tempR - .5f).coerceAtLeast(16f) }, { d.tempR = (d.tempR + .5f).coerceAtMost(30f) })
+            TTemp("vol ${d.volPct}", { d.volStep(-.05f) }, { d.volStep(.05f) })
+            SlotIco(d, "tesla.5", cb, 24.dp, Color.White, TBlue)
+            TTemp("lcd ${d.brightPct}", { d.brightStep(-.1f) }, { d.brightStep(.1f) })
             Box(Modifier.width(1.dp).height(26.dp).background(TLine))
-            TIco(Icons.Outlined.Navigation, 24.dp) { onNav() }
-            TIco(Icons.Outlined.MusicNote, 24.dp) { d.playPause() }
-            TIco(Icons.Outlined.Phone, 24.dp) { tgo(ctx, Intent(Intent.ACTION_DIAL), "No dialer") }
-            TIco(Icons.Outlined.PhotoCamera, 24.dp) { tgo(ctx, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "No camera app") }
-            TIco(Icons.AutoMirrored.Outlined.VolumeUp, 24.dp) { volDlg = true }
+            SlotIco(d, "tesla.1", cb, 24.dp, Color.White, TBlue)
+            SlotIco(d, "tesla.2", cb, 24.dp, Color.White, TBlue)
+            SlotIco(d, "tesla.3", cb, 24.dp, Color.White, TBlue)
+            SlotIco(d, "tesla.4", cb, 24.dp, Color.White, TBlue)
+            TIco(Icons.AutoMirrored.Outlined.VolumeUp, 24.dp) { d.showVolumeUi() }
             TIco(Icons.Outlined.GridView, 24.dp) { onApps() }
         }
-        if (volDlg) androidx.compose.material3.AlertDialog(onDismissRequest = { volDlg = false }, title = { Text("Volume") },
-            text = { var v by remember { mutableFloatStateOf(d.volume()) }; androidx.compose.material3.Slider(v, { v = it; d.setVolume(it) }) },
-            confirmButton = { androidx.compose.material3.TextButton({ volDlg = false }) { Text("Done") } })
         if (rename) RenameDialog(d.carName, { d.renameCar(it) }) { rename = false }
     }
 }

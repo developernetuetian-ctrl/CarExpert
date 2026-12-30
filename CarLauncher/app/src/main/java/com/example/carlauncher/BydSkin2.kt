@@ -59,38 +59,40 @@ private fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, 
 }
 
 @Composable
-private fun AppIcon(icon: ImageVector, label: String, c1: Color, c2: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2))), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
+private fun AppIcon(d: CarData, key: String, cb: Cb, c1: Color, c2: Color, sz: androidx.compose.ui.unit.Dp = 46.dp, modifier: Modifier = Modifier) {
+    val s = rememberSlot(d, key, cb)
+    Column(modifier.clickable(onClick = s.run), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(sz).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(c1, c2))), contentAlignment = Alignment.Center) {
+            SlotGlyph(s, sz * .56f)
         }
-        Text(label, color = Color(0xFFD5DAE0), fontSize = 9.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+        Text(s.label.substringBefore(" settings").substringBefore(" /"), color = Color(0xFFD5DAE0), fontSize = 9.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
 @Composable
 fun BydSkin2(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
     val ctx = LocalContext.current
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow()
     val k = if (d.useMph) 0.621371f else 1f
     var rename by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize().background(DBg)) {
         Column(Modifier.fillMaxSize()) {
             // ---- status bar
-            Row(Modifier.fillMaxWidth().weight(.09f).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(SimpleDateFormat("HH:mm", Locale.US).format(now), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(8.dp))
                 Text(SimpleDateFormat("EEE, d MMM", Locale.US).format(now), color = DDim, fontSize = 11.sp)
                 Spacer(Modifier.weight(1f))
                 d.tempC?.let { Text("$it°C", color = Color.White, fontSize = 12.sp); Spacer(Modifier.width(12.dp)) }
-                Icon(Icons.Default.Wifi, null, tint = if (d.wifiOn) Color.White else Color(0xFF454B53), modifier = Modifier.size(15.dp))
+                Icon(Icons.Default.Wifi, null, tint = if (d.wifiOn) Color.White else Color(0xFF454B53), modifier = Modifier.size(15.dp).clickable { dGo(ctx, Intent(Settings.ACTION_WIFI_SETTINGS), "Can't open Wi-Fi settings") })
                 Spacer(Modifier.width(10.dp))
-                Icon(Icons.Default.Bluetooth, null, tint = if (d.btOn) Color.White else Color(0xFF454B53), modifier = Modifier.size(15.dp))
+                Icon(Icons.Default.Bluetooth, null, tint = if (d.btOn) Color.White else Color(0xFF454B53), modifier = Modifier.size(15.dp).clickable { dGo(ctx, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Can't open Bluetooth settings") })
                 Spacer(Modifier.width(10.dp))
-                Icon(Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(17.dp).clickable(onClick = onThemes))
+                Icon(Icons.Default.Palette, null, tint = Color.White, modifier = Modifier.size(17.dp).clickable(onClick = onThemes))
             }
             // ---- body
-            Row(Modifier.fillMaxWidth().weight(.74f).padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 10.dp).padding(top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // left: vehicle status
                 Panel(Modifier.weight(.30f).fillMaxHeight()) {
                     Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -115,7 +117,7 @@ fun BydSkin2(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> 
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             DStat("TRIP", "%.1f %s".format(d.tripKm * k, if (d.useMph) "mi" else "km"))
                             DStat("TIME", fmtTrip(d.tripSec))
-                            DStat("MODE", listOf("ECO", "NORMAL", "SPORT")[d.driveMode.coerceIn(0, 2)])
+                            DStat("ALT", "${d.altitude.roundToInt()} m")
                         }
                     }
                 }
@@ -133,17 +135,20 @@ fun BydSkin2(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> 
                 // right: apps + music
                 Column(Modifier.weight(.30f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Panel(Modifier.fillMaxWidth().weight(.58f)) {
-                        Column(Modifier.fillMaxSize().padding(vertical = 8.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                          val sz = ((maxHeight - 12.dp) / 2 - 16.dp).coerceIn(26.dp, 46.dp)
+                          Column(Modifier.fillMaxSize().padding(vertical = 6.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                AppIcon(Icons.Default.Navigation, "Navi", Color(0xFF2F7BFF), Color(0xFF1B4FB8), onClick = onNav)
-                                AppIcon(Icons.Default.Phone, "Phone", Color(0xFF2BD66B), Color(0xFF14994A)) { dGo(ctx, Intent(Intent.ACTION_DIAL), "No dialer") }
-                                AppIcon(Icons.Default.PhoneAndroid, "A. Auto", Color(0xFF8E6CFF), Color(0xFF5A3FD0)) { dGoPkg(ctx, "com.google.android.projection.gearhead", "Android Auto unavailable") }
+                                AppIcon(d, "byd2.1", cb, Color(0xFF2F7BFF), Color(0xFF1B4FB8), sz)
+                                AppIcon(d, "byd2.2", cb, Color(0xFF2BD66B), Color(0xFF14994A), sz)
+                                AppIcon(d, "byd2.3", cb, Color(0xFF8E6CFF), Color(0xFF5A3FD0), sz)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                AppIcon(Icons.Default.PhotoCamera, "Camera", Color(0xFFFF8A3D), Color(0xFFD65A10)) { dGo(ctx, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "No camera app") }
-                                AppIcon(Icons.Default.Settings, "Settings", Color(0xFF8A9199), Color(0xFF555B63)) { dGo(ctx, Intent(Settings.ACTION_SETTINGS), "Can't open Settings") }
-                                AppIcon(Icons.Default.Apps, "Apps", Color(0xFF19C3B1), Color(0xFF0E8A7D), onClick = onApps)
+                                AppIcon(d, "byd2.4", cb, Color(0xFFFF8A3D), Color(0xFFD65A10), sz)
+                                AppIcon(d, "byd2.5", cb, Color(0xFF8A9199), Color(0xFF555B63), sz)
+                                AppIcon(d, "byd2.6", cb, Color(0xFF19C3B1), Color(0xFF0E8A7D), sz)
                             }
+                          }
                         }
                     }
                     Panel(Modifier.fillMaxWidth().weight(.42f)) {
@@ -171,21 +176,18 @@ fun BydSkin2(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> 
                 }
             }
             // ---- persistent climate bar (DiLink hallmark)
-            Row(Modifier.fillMaxWidth().weight(.17f).padding(horizontal = 10.dp, vertical = 5.dp).clip(RoundedCornerShape(16.dp)).background(DPanel).padding(horizontal = 12.dp),
+            Row(Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 10.dp).padding(top = 0.dp, bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(DPanel).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 BarBtn(Icons.Default.Home, false) { onApps() }
-                BarBtn(if (d.locked) Icons.Default.Lock else Icons.Default.LockOpen, !d.locked) { d.locked = !d.locked; Toast.makeText(ctx, if (d.locked) "Doors locked" else "Doors unlocked", Toast.LENGTH_SHORT).show() }
-                BarBtn(Icons.Default.Window, d.defFront) { d.defFront = !d.defFront }
-                BarBtn(Icons.Default.EventSeat, d.driveMode == 2) { d.driveMode = (d.driveMode + 1) % 3 }
-                DTemp(d.tempL, { d.tempL = (d.tempL - .5f).coerceAtLeast(16f) }, { d.tempL = (d.tempL + .5f).coerceAtMost(30f) })
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { d.fanLevel = (d.fanLevel + 1) % 4 }) {
-                    Icon(Icons.Default.Air, null, tint = if (d.fanLevel > 0) DTeal else Color.White, modifier = Modifier.size(22.dp))
-                    Text(" ${d.fanLevel}", color = if (d.fanLevel > 0) DTeal else DDim, fontSize = 13.sp)
-                }
-                DTemp(d.tempR, { d.tempR = (d.tempR - .5f).coerceAtLeast(16f) }, { d.tempR = (d.tempR + .5f).coerceAtMost(30f) })
-                BarBtn(Icons.Default.Whatshot, d.defRear) { d.defRear = !d.defRear }
-                BarBtn(Icons.Default.Autorenew, d.ventTop) { d.ventTop = !d.ventTop }
-                BarBtn(Icons.Default.Settings, false) { dGo(ctx, Intent(Settings.ACTION_SETTINGS), "Can't open Settings") }
+                SlotIco(d, "byd2.b1", cb, 24.dp, Color.White, DTeal)
+                SlotIco(d, "byd2.b2", cb, 24.dp, Color.White, DTeal)
+                SlotIco(d, "byd2.b3", cb, 24.dp, Color.White, DTeal)
+                DTemp("VOL ${d.volPct}", { d.volStep(-.05f) }, { d.volStep(.05f) })
+                SlotIco(d, "byd2.b4", cb, 22.dp, Color.White, DTeal)
+                DTemp("LCD ${d.brightPct}", { d.brightStep(-.1f) }, { d.brightStep(.1f) })
+                SlotIco(d, "byd2.b5", cb, 24.dp, Color.White, DTeal)
+                SlotIco(d, "byd2.b6", cb, 24.dp, Color.White, DTeal)
+                SlotIco(d, "byd2.b7", cb, 24.dp, Color.White, DTeal)
             }
         }
         if (rename) RenameDialog(d.carName, { d.renameCar(it) }) { rename = false }
@@ -203,10 +205,10 @@ private fun BarBtn(icon: ImageVector, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DTemp(v: Float, dec: () -> Unit, inc: () -> Unit) {
+private fun DTemp(text: String, dec: () -> Unit, inc: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.ChevronLeft, null, tint = DDim, modifier = Modifier.size(24.dp).clickable(onClick = dec))
-        Text("%.1f".format(v), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
+        Text(text, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Light)
         Icon(Icons.Default.ChevronRight, null, tint = DDim, modifier = Modifier.size(24.dp).clickable(onClick = inc))
     }
 }

@@ -80,6 +80,7 @@ private fun Card(modifier: Modifier = Modifier, content: @Composable BoxScope.()
 @Composable
 fun HomeSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> Unit) {
     val ctx = LocalContext.current
+    val cb = Cb(onApps, onThemes, onNav)
     val now by rememberNow()
     val hr = Calendar.getInstance().apply { time = now }.get(Calendar.HOUR_OF_DAY)
     val greet = when { hr < 12 -> "Good morning"; hr < 18 -> "Good afternoon"; else -> "Good evening" }
@@ -97,10 +98,10 @@ fun HomeSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> 
                     Text(d.eventTitle, color = Color.White, fontSize = 11.sp, maxLines = 1, modifier = Modifier.widthIn(max = 110.dp))
                 }
                 d.tempC?.let { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Default.Air, null, tint = Color(0xFFD0D6D2), modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("$it°", color = Color.White, fontSize = 13.sp) } }
-                Icon(Icons.Default.Wifi, null, tint = if (d.wifiOn) Color(0xFFD0D6D2) else Color(0xFF4A524D), modifier = Modifier.size(17.dp))
-                Icon(Icons.Default.Bluetooth, null, tint = if (d.btOn) Color(0xFFD0D6D2) else Color(0xFF4A524D), modifier = Modifier.size(17.dp))
+                Icon(Icons.Default.Wifi, null, tint = if (d.wifiOn) Color(0xFFD0D6D2) else Color(0xFF4A524D), modifier = Modifier.size(17.dp).clickable { runAction(ctx, d, "wifi", cb) })
+                Icon(Icons.Default.Bluetooth, null, tint = if (d.btOn) Color(0xFFD0D6D2) else Color(0xFF4A524D), modifier = Modifier.size(17.dp).clickable { runAction(ctx, d, "bt", cb) })
                 Box(Modifier.size(30.dp).clip(CircleShape).background(Color(0xFF1A201C)).clickable(onClick = onThemes), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Settings, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Default.Palette, null, tint = Color.White, modifier = Modifier.size(17.dp))
                 }
             }
         }
@@ -120,19 +121,21 @@ fun HomeSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> 
                     if (rename) RenameDialog(d.carName, { d.renameCar(it) }) { rename = false }
                     Text("‹ swipe to rotate ›", Modifier.align(Alignment.TopCenter).padding(top = 2.dp), color = Color(0xFF3F4A43), fontSize = 8.sp)
                     Row(Modifier.align(Alignment.BottomStart).padding(start = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val hasAA = ctx.packageManager.getLaunchIntentForPackage("com.google.android.projection.gearhead") != null
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(HGreen).clickable { launchPkg(ctx, listOf("com.google.android.projection.gearhead"), "com.google.android.projection.gearhead", "Android Auto unavailable") }.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Navigation, null, tint = Color.White, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                            Column { Text("Android Auto", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold); Text(if (hasAA) "Tap to open" else "Tap to install", color = Color(0xFFD8F5E2), fontSize = 8.sp) }
+                        val aa = rememberSlot(d, "home.aa", cb)
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(HGreen).clickable(onClick = aa.run).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SlotGlyph(aa, 18.dp); Spacer(Modifier.width(6.dp))
+                            Column { Text(aa.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text("Tap to open", color = Color(0xFFD8F5E2), fontSize = 8.sp) }
                         }
-                        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1B211D)).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.PhoneIphone, null, tint = Color.White, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp))
-                            Column { Text("CarPlay", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold); Text("Connect iPhone", color = HGray, fontSize = 8.sp) }
+                        val cp = rememberSlot(d, "home.cp", cb)
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1B211D)).clickable(onClick = cp.run).padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SlotGlyph(cp, 16.dp); Spacer(Modifier.width(6.dp))
+                            Column { Text(cp.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text("Tap to open", color = HGray, fontSize = 8.sp) }
                         }
                     }
+                    val mp = rememberSlot(d, "home.map", cb)
                     Row(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF151B17)).border(1.dp, HBorder, RoundedCornerShape(50))
-                        .clickable { launchPkg(ctx, listOf("com.google.android.apps.maps"), "com.google.android.apps.maps", "Google Maps unavailable") }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Map, null, tint = HGreen, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text("Map", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        .clickable(onClick = mp.run).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SlotGlyph(mp, 16.dp, HGreen); Spacer(Modifier.width(6.dp)); Text(mp.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -140,17 +143,21 @@ fun HomeSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -> 
         // ---- dock
         Card(Modifier.fillMaxWidth().weight(.13f).padding(top = 0.dp)) {
             Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF0B0E0C)).clickable { launch(ctx, Intent(Intent.ACTION_VOICE_COMMAND), "No voice assistant") }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.CenterFocusStrong, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                DockItem(Icons.Default.Radio, "Radio") { launchPkg(ctx, listOf("com.android.fmradio", "com.caf.fmradio", "com.oneplus.fmradio", "com.mediatek.fmradio"), null, "No FM radio app found") }
-                DockItem(Icons.Default.Bluetooth, "Bluetooth") { launch(ctx, Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Can't open Bluetooth") }
-                DockItem(Icons.Default.PhotoCamera, "Camera") { launch(ctx, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "No camera app") }
-                DockItem(Icons.Default.SmartDisplay, "Streaming") { launchPkg(ctx, listOf("com.google.android.youtube"), "com.google.android.youtube", "YouTube unavailable") }
-                DockItem(Icons.Default.Settings, "Settings") { launch(ctx, Intent(Settings.ACTION_SETTINGS), "Can't open Settings") }
+                val vc = rememberSlot(d, "home.voice", cb)
+                Box(Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF0B0E0C)).clickable(onClick = vc.run), contentAlignment = Alignment.Center) { SlotGlyph(vc, 20.dp) }
+                for (i in 1..5) DockSlot(d, "home.$i", cb)
                 DockItem(Icons.Default.Apps, "Apps", onApps)
             }
         }
+    }
+}
+
+@Composable
+private fun DockSlot(d: CarData, key: String, cb: Cb) {
+    val sl = rememberSlot(d, key, cb)
+    Column(Modifier.clickable(onClick = sl.run).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        SlotGlyph(sl, 22.dp, Color(0xFFE6EAE7))
+        Text(sl.label.substringBefore(" settings").substringBefore(" /"), color = HGray, fontSize = 8.sp, maxLines = 1)
     }
 }
 
@@ -174,7 +181,7 @@ private fun SpeedCard(d: CarData, modifier: Modifier) {
                 Text("SPEED", color = HGray, fontSize = 10.sp)
                 Spacer(Modifier.weight(1f))
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (d.live) HGreen else Color(0xFF5A625D)))
-                Spacer(Modifier.width(4.dp)); Text(if (d.live) "GPS" else "DEMO", color = HGray, fontSize = 10.sp)
+                Spacer(Modifier.width(4.dp)); Text(if (d.live) "GPS" else "NO GPS", color = HGray, fontSize = 10.sp)
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {

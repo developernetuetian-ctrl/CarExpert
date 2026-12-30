@@ -24,11 +24,16 @@ import android.os.Bundle
 import android.view.KeyEvent
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlin.math.sin
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import kotlin.math.roundToInt
 
-/** Live vehicle/phone state shared by every skin. Falls back to a demo drive when there is no GPS fix. */
+/** Live vehicle/phone state shared by every skin. Speed/position come only from GPS; all controls act on the phone. */
+tailrec fun Context.findActivity(): android.app.Activity? = when (this) { is android.app.Activity -> this; is android.content.ContextWrapper -> baseContext.findActivity(); else -> null }
+
 class Step(val text: String, val maneuver: String, val meters: Int, val endLat: Double, val endLng: Double)
-class RouteState(val points: List<com.google.android.gms.maps.model.LatLng>, val steps: List<Step>, val totalM: Int, val totalSec: Int, val destName: String)
+class GeoPt(val latitude: Double, val longitude: Double)
+class RouteState(val points: List<GeoPt>, val steps: List<Step>, val totalM: Int, val totalSec: Int, val destName: String)
 
 class CarData(private val ctx: Context) : LocationListener, SensorEventListener {
     var speed by mutableFloatStateOf(0f)        // km/h
@@ -53,14 +58,37 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
     val navActive get() = navTitle.isNotEmpty() || navText.isNotEmpty()
     var live by mutableStateOf(false)
     var useMph by mutableStateOf(false)
-    var tempL by mutableFloatStateOf(24.5f)
-    var tempR by mutableFloatStateOf(24.5f)
-    var fanLevel by mutableIntStateOf(0)       // 0 off .. 3
-    var ventTop by mutableStateOf(false)
-    var defFront by mutableStateOf(false)
-    var defRear by mutableStateOf(false)
-    var driveMode by mutableIntStateOf(1)      // 0 eco, 1 normal, 2 sport
-    var locked by mutableStateOf(true)
+    var vol by mutableFloatStateOf(0f)          // media volume 0..1
+    var brightness by mutableFloatStateOf(runCatching { android.provider.Settings.System.getInt(ctx.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(0.5f))
+    var torchOn by mutableStateOf(false)
+    var sats by mutableIntStateOf(0)
+    private val slots = mutableStateMapOf<String, String>()
+    fun slotOf(key: String, def: String): String = slots[key] ?: prefs.getString("slot.$key", def) ?: def
+    fun setSlot(key: String, id: String) { slots[key] = id; prefs.edit().putString("slot.$key", id).apply() }
+    fun resetSlots(keys: List<String>) { keys.forEach { slots.remove(it) }; prefs.edit().apply { keys.forEach { remove("slot.$it") } }.apply() }
+    val volPct get() = (vol * 100).roundToInt()
+    val brightPct get() = (brightness * 100).roundToInt()
+    /** One system volume step up/down; the system volume slider is shown. */
+    fun volStep(delta: Float) {
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, if (delta > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+        vol = volume()
+    }
+    /** Pops up the system volume slider. */
+    fun showVolumeUi() {
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+        vol = volume()
+    }
+    fun brightStep(delta: Float) {
+        brightness = (brightness + delta).coerceIn(0.05f, 1f)
+        ctx.findActivity()?.let { a -> a.window.attributes = a.window.attributes.also { it.screenBrightness = brightness } }
+    }
+    fun toggleTorch() {
+        runCatching {
+            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val id = cm.cameraIdList.first { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+            cm.setTorchMode(id, !torchOn); torchOn = !torchOn
+        }.onFailure { android.widget.Toast.makeText(ctx, "Flashlight unavailable", android.widget.Toast.LENGTH_SHORT).show() }
+    }
     val battPct get() = (battery * 100).toInt()
     fun setVolume(frac: Float) { val mx = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC); am.setStreamVolume(AudioManager.STREAM_MUSIC, (frac * mx).toInt().coerceIn(0, mx), 0) }
     fun volume(): Float = am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
@@ -92,7 +120,6 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
     private var controller: MediaController? = null
     private var lastLoc: Location? = null
     private var lastFix = 0L
-    private var demoT = 0f
     private var ticks = 0
     private val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -120,12 +147,8 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
     /** Called every 100 ms. */
     fun tick() {
         val now = System.currentTimeMillis()
-        if (live && now - lastFix > 5000) live = false
-        if (!live) {
-            demoT += 0.03f
-            speed = (62f + 45f * sin(demoT) + 10f * sin(demoT * 3.1f)).coerceAtLeast(0f)
-            tripKm += speed / 36000f
-        }
+        if (live && now - lastFix > 3000) { live = false; lastLoc = null }
+        if (!live) speed = 0f   // no GPS fix -> no speed (never fake it)
         if (route != null) updateNav()
         if (++ticks % 10 == 0) {
             if (speed > 1f) tripSec++
@@ -172,6 +195,7 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
         val mi = ActivityManager.MemoryInfo()
         (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(mi)
         ram = 1f - mi.availMem.toFloat() / mi.totalMem
+        vol = volume()
     }
 
     private fun refreshMedia() {
@@ -188,6 +212,10 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
         } catch (e: SecurityException) {
             mediaAccess = false; controller = null; playing = am.isMusicActive
         }
+        if (lp != null && controller?.playbackState?.state != PlaybackState.STATE_PLAYING) {
+            title = localTitle; artist = localArtist; art = null
+            playing = runCatching { lp?.isPlaying == true }.getOrDefault(false)
+        }
         if (route == null) {
             val n = NotifListener.navInfo()
             navTitle = n?.title.orEmpty(); navText = n?.text.orEmpty(); navSub = n?.sub.orEmpty()
@@ -195,43 +223,149 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
         }
     }
 
-    fun playPause() = controller?.transportControls?.let { if (playing) it.pause() else it.play() } ?: key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-    fun next() = controller?.transportControls?.skipToNext() ?: key(KeyEvent.KEYCODE_MEDIA_NEXT)
-    fun prev() = controller?.transportControls?.skipToPrevious() ?: key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+    private val extState get() = controller?.playbackState?.state
+    private val extPlaying get() = extState == PlaybackState.STATE_PLAYING
+    private val extActive get() = extPlaying || extState == PlaybackState.STATE_PAUSED
+
+    fun playPause() {
+        val c = controller
+        when {
+            lp != null && !extPlaying -> toggleLocal()
+            c != null && extPlaying -> c.transportControls.pause()
+            c != null && extState == PlaybackState.STATE_PAUSED -> c.transportControls.play()
+            c == null && am.isMusicActive -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            else -> startLocal()
+        }
+    }
+    fun next() {
+        val c = controller
+        when {
+            lp != null && !extPlaying -> stepLocal(1)
+            c != null && extActive -> c.transportControls.skipToNext()
+            c == null && am.isMusicActive -> key(KeyEvent.KEYCODE_MEDIA_NEXT)
+            else -> startLocal()
+        }
+    }
+    fun prev() {
+        val c = controller
+        when {
+            lp != null && !extPlaying -> stepLocal(-1)
+            c != null && extActive -> c.transportControls.skipToPrevious()
+            c == null && am.isMusicActive -> key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            else -> startLocal()
+        }
+    }
+
+    // ---------------- built-in player for audio files on the device ----------------
+    private class LocalTrack(val uri: android.net.Uri, val title: String, val artist: String)
+    private var lp: android.media.MediaPlayer? = null
+    private var lpList: List<LocalTrack> = emptyList()
+    private var lpIdx = 0
+    private var localTitle = ""
+    private var localArtist = ""
+    /** Set by the activity; asks the user for permission to read audio files. */
+    var requestAudioPerm: (() -> Unit)? = null
+
+    fun audioPermission() = if (android.os.Build.VERSION.SDK_INT >= 33) "android.permission.READ_MEDIA_AUDIO" else android.Manifest.permission.READ_EXTERNAL_STORAGE
+    private fun hasAudioPerm() = ctx.checkSelfPermission(audioPermission()) == PackageManager.PERMISSION_GRANTED
+    private fun toast(m: String) = android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show()
+
+    private fun scanAudio(musicOnly: Boolean): List<LocalTrack> = runCatching {
+        val out = ArrayList<LocalTrack>()
+        val col = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        val c = ctx.contentResolver.query(col, arrayOf(android.provider.MediaStore.Audio.Media._ID, android.provider.MediaStore.Audio.Media.TITLE, android.provider.MediaStore.Audio.Media.ARTIST),
+            if (musicOnly) "${android.provider.MediaStore.Audio.Media.IS_MUSIC}!=0" else null, null, "${android.provider.MediaStore.Audio.Media.TITLE} COLLATE NOCASE")
+        c?.use { while (it.moveToNext()) out += LocalTrack(android.content.ContentUris.withAppendedId(col, it.getLong(0)), it.getString(1).orEmpty(), it.getString(2).orEmpty().let { a -> if (a == "<unknown>") "" else a }) }
+        out
+    }.getOrDefault(emptyList())
+
+    fun startLocal() {
+        if (!hasAudioPerm()) { requestAudioPerm?.invoke(); return }
+        if (lpList.isEmpty()) lpList = scanAudio(true).ifEmpty { scanAudio(false) }
+        if (lpList.isEmpty()) { toast("No audio files found on this device"); return }
+        playLocal(lpIdx.coerceIn(0, lpList.lastIndex))
+    }
+
+    private fun playLocal(i: Int) {
+        val t = lpList[i]; lpIdx = i
+        runCatching {
+            lp?.release(); lp = null
+            lp = android.media.MediaPlayer().apply {
+                setAudioAttributes(android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                setDataSource(ctx, t.uri)
+                setOnCompletionListener { stepLocal(1) }
+                setOnErrorListener { _, _, _ -> playing = false; true }
+                prepare(); start()
+            }
+            localTitle = t.title; localArtist = t.artist
+            title = t.title; artist = t.artist; art = null; playing = true
+        }.onFailure { toast("Can't play ${t.title}") }
+    }
+
+    private fun stepLocal(dir: Int) { if (lpList.isNotEmpty()) playLocal((lpIdx + dir + lpList.size) % lpList.size) }
+
+    private fun toggleLocal() {
+        runCatching { lp?.let { if (it.isPlaying) it.pause() else it.start() }; playing = lp?.isPlaying == true }
+    }
+
     private fun key(code: Int) {
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
         am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
     }
 
 
-    // ---------------- in-app navigation (Google Directions API) ----------------
+    // ---------------- in-app navigation (OpenRouteService) ----------------
+    private fun orsType(t: Int) = when (t) {
+        0 -> "turn-left"; 1 -> "turn-right"; 2 -> "turn-sharp-left"; 3 -> "turn-sharp-right"
+        4 -> "turn-slight-left"; 5 -> "turn-slight-right"; 7, 8 -> "roundabout-right"; 9 -> "uturn-left"
+        10 -> "destination"; 12 -> "keep-left"; 13 -> "keep-right"; else -> "straight"
+    }
+
+    private fun orsGet(url: String): org.json.JSONObject {
+        val cn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        cn.connectTimeout = 8000; cn.readTimeout = 8000
+        return org.json.JSONObject(cn.inputStream.bufferedReader().readText())
+    }
+
     fun startRoute(dest: String, toLat: Double? = null, toLng: Double? = null) {
-        if (BuildConfig.DIRECTIONS_KEY.isEmpty()) { routeError = "Add MAPS_API_KEY to local.properties"; return }
+        val key = BuildConfig.ORS_KEY
+        if (key.isEmpty()) { routeError = "Add ORS_API_KEY to local.properties"; return }
         routing = true; routeError = ""
         val oLat = lat; val oLng = lng
         Thread {
             try {
-                val q = if (toLat != null && toLng != null) "$toLat,$toLng" else java.net.URLEncoder.encode(dest, "UTF-8")
-                val u = java.net.URL("https://maps.googleapis.com/maps/api/directions/json?origin=$oLat,$oLng&destination=$q&mode=driving&key=${BuildConfig.DIRECTIONS_KEY}")
-                val cn = u.openConnection() as java.net.HttpURLConnection
-                cn.connectTimeout = 8000; cn.readTimeout = 8000
-                val j = org.json.JSONObject(cn.inputStream.bufferedReader().readText())
-                val status = j.optString("status")
-                if (status != "OK") { routeError = j.optString("error_message").ifEmpty { status }; routing = false; return@Thread }
-                val leg = j.getJSONArray("routes").getJSONObject(0).getJSONArray("legs").getJSONObject(0)
-                val steps = ArrayList<Step>(); val pts = ArrayList<com.google.android.gms.maps.model.LatLng>()
-                val arr = leg.getJSONArray("steps")
-                for (i in 0 until arr.length()) {
-                    val s = arr.getJSONObject(i); val e = s.getJSONObject("end_location")
-                    steps += Step(android.text.Html.fromHtml(s.optString("html_instructions"), android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim(),
-                        s.optString("maneuver"), s.getJSONObject("distance").getInt("value"), e.getDouble("lat"), e.getDouble("lng"))
-                    pts += decodePoly(s.getJSONObject("polyline").getString("points"))
+                var dLat = toLat; var dLng = toLng; var name = dest
+                if (dLat == null || dLng == null) {
+                    val g = orsGet("https://api.openrouteservice.org/geocode/search?api_key=$key&size=1&focus.point.lat=$oLat&focus.point.lon=$oLng&text=" + java.net.URLEncoder.encode(dest, "UTF-8"))
+                    val f = g.optJSONArray("features")?.optJSONObject(0)
+                    if (f == null) { routeError = "Destination not found"; routing = false; return@Thread }
+                    val c = f.getJSONObject("geometry").getJSONArray("coordinates")
+                    dLng = c.getDouble(0); dLat = c.getDouble(1)
+                    name = f.getJSONObject("properties").optString("label", dest).substringBefore(",")
                 }
-                val end = leg.getJSONObject("end_location")
-                destLat = end.getDouble("lat"); destLng = end.getDouble("lng")
+                val cn = java.net.URL("https://api.openrouteservice.org/v2/directions/driving-car").openConnection() as java.net.HttpURLConnection
+                cn.requestMethod = "POST"; cn.doOutput = true; cn.connectTimeout = 10000; cn.readTimeout = 10000
+                cn.setRequestProperty("Authorization", key); cn.setRequestProperty("Content-Type", "application/json")
+                cn.outputStream.use { it.write("""{"coordinates":[[$oLng,$oLat],[$dLng,$dLat]]}""".toByteArray()) }
+                val txt = (if (cn.responseCode in 200..299) cn.inputStream else cn.errorStream).bufferedReader().readText()
+                val j = org.json.JSONObject(txt)
+                if (!j.has("routes")) {
+                    val e = j.opt("error"); routeError = (if (e is org.json.JSONObject) e.optString("message") else e?.toString()).orEmpty().ifEmpty { "Routing failed" }
+                    routing = false; return@Thread
+                }
+                val r = j.getJSONArray("routes").getJSONObject(0)
+                val pts = decodePoly(r.getString("geometry"))
+                val sum = r.getJSONObject("summary")
+                val arr = r.getJSONArray("segments").getJSONObject(0).getJSONArray("steps")
+                val steps = ArrayList<Step>()
+                for (i in 0 until arr.length()) {
+                    val s = arr.getJSONObject(i); val wp = s.getJSONArray("way_points")
+                    val e = pts[wp.getInt(1).coerceIn(0, pts.lastIndex)]
+                    steps += Step(s.optString("instruction"), orsType(s.optInt("type")), s.getDouble("distance").toInt(), e.latitude, e.longitude)
+                }
+                destLat = dLat!!; destLng = dLng!!
                 simIdx = 0; offCount = 0; stepIdx = 0
-                route = RouteState(pts, steps, leg.getJSONObject("distance").getInt("value"), leg.getJSONObject("duration").getInt("value"),
-                    leg.optString("end_address").substringBefore(",").ifEmpty { dest })
+                route = RouteState(pts, steps, sum.getDouble("distance").toInt(), sum.getDouble("duration").toInt(), name)
             } catch (e: Exception) { routeError = e.message ?: "Routing failed" }
             routing = false
         }.start()
@@ -282,8 +416,8 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
         }
     }
 
-    private fun decodePoly(enc: String): List<com.google.android.gms.maps.model.LatLng> {
-        val out = ArrayList<com.google.android.gms.maps.model.LatLng>(); var i = 0; var la = 0; var lo = 0
+    private fun decodePoly(enc: String): List<GeoPt> {
+        val out = ArrayList<GeoPt>(); var i = 0; var la = 0; var lo = 0
         while (i < enc.length) {
             var sh = 0; var res = 0; var b: Int
             do { b = enc[i++].code - 63; res = res or ((b and 31) shl sh); sh += 5 } while (b >= 32)
@@ -291,7 +425,7 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
             sh = 0; res = 0
             do { b = enc[i++].code - 63; res = res or ((b and 31) shl sh); sh += 5 } while (b >= 32)
             lo += if (res and 1 != 0) (res shr 1).inv() else res shr 1
-            out += com.google.android.gms.maps.model.LatLng(la / 1e5, lo / 1e5)
+            out += GeoPt(la / 1e5, lo / 1e5)
         }
         return out
     }
@@ -300,8 +434,15 @@ class CarData(private val ctx: Context) : LocationListener, SensorEventListener 
 
     override fun onLocationChanged(loc: Location) {
         live = true; lastFix = System.currentTimeMillis()
-        speed = if (loc.hasSpeed()) loc.speed * 3.6f else 0f
+        val prev = lastLoc
+        val ms = when {
+            loc.hasSpeed() -> loc.speed
+            prev != null && loc.time > prev.time -> prev.distanceTo(loc) / ((loc.time - prev.time) / 1000f)
+            else -> 0f
+        }
+        speed = if (ms < 0.5f) 0f else ms * 3.6f   // GPS speed (m/s -> km/h), ignore standstill jitter
         altitude = loc.altitude.toFloat()
+        sats = loc.extras?.getInt("satellites", 0) ?: 0
         lat = loc.latitude; lng = loc.longitude; hasLoc = true
         if (loc.hasBearing() && speed > 2f) course = loc.bearing
         lastLoc?.let { if (speed > 1f) { val dk = it.distanceTo(loc) / 1000f; tripKm += dk; oilKm += dk } }
