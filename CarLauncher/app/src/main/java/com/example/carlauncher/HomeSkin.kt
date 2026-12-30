@@ -15,7 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.animation.core.animateDecay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -288,28 +289,36 @@ private fun loadFrames(ctx: Context): List<ImageBitmap> =
 fun CarViewer(modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val frames = remember { loadFrames(ctx) }
-    val yaw = remember { Animatable(0f) }
+    val yaw = remember { Animatable(90f) }
     val scope = rememberCoroutineScope()
-    val grab = Modifier.pointerInput(Unit) {
-        detectHorizontalDragGestures(
-            onHorizontalDrag = { _, dx -> scope.launch { yaw.snapTo(yaw.value + dx * .6f) } },
-            onDragEnd = { if (frames.size < 4) scope.launch { yaw.animateTo((yaw.value / 180f).roundToInt() * 180f, spring(.7f, 120f)) } },
-        )
-    }
+    val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
+    val grab = Modifier.draggable(
+        orientation = androidx.compose.foundation.gestures.Orientation.Horizontal,
+        state = androidx.compose.foundation.gestures.rememberDraggableState { dx -> scope.launch { yaw.snapTo(yaw.value - dx * .45f) } },
+        onDragStopped = { v ->
+            if (frames.size < 4) scope.launch {
+                yaw.animateDecay(-v * .45f, decay)
+                yaw.animateTo((yaw.value / 90f).roundToInt() * 90f, spring(.85f, androidx.compose.animation.core.Spring.StiffnessLow))
+            }
+        },
+    )
     Box(modifier.then(grab)) {
         if (frames.size >= 4) {
             val idx = ((((yaw.value / 360f) * frames.size).roundToInt() % frames.size) + frames.size) % frames.size
             Image(frames[idx], null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         } else {
+            // front -> side -> rear -> side (mirrored): neighbouring photos cross-fade with a slight 3D turn
+            val ids = intArrayOf(R.drawable.car_front, R.drawable.car_side, R.drawable.car_rear, R.drawable.car_side)
             val th = ((yaw.value % 360f) + 360f) % 360f
-            val back = th > 90f && th < 270f
-            val ry = if (back) th - 180f else if (th >= 270f) th - 360f else th
-            Column(Modifier.fillMaxSize().graphicsLayer { rotationY = ry; scaleX = if (back) -1f else 1f; cameraDistance = 14f * density }) {
-                Image(painterResource(R.drawable.car_main), null, Modifier.fillMaxWidth().weight(1f), contentScale = ContentScale.Fit)
-                Box(Modifier.fillMaxWidth().height(10.dp).clipToBounds()) {
-                    Image(painterResource(R.drawable.car_main), null, Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).graphicsLayer { scaleY = -1f; alpha = .07f }, contentScale = ContentScale.FillWidth)
+            val f = th / 90f; val i = f.toInt() % 4; val j = (i + 1) % 4
+            val t0 = f - f.toInt(); val t = t0 * t0 * (3 - 2 * t0)
+            @Composable fun CarFace(idx: Int, a: Float, rot: Float) {
+                if (a > .01f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = a; rotationY = rot; cameraDistance = 14f * density }) {
+                    Image(painterResource(ids[idx]), null, Modifier.fillMaxSize().graphicsLayer { scaleX = if (idx == 3) -1f else 1f }, contentScale = ContentScale.Fit)
                 }
             }
+            CarFace(i, (2f * (1f - t)).coerceAtMost(1f), -28f * t)
+            CarFace(j, (2f * t).coerceAtMost(1f), 28f * (1f - t))
         }
     }
 }

@@ -144,7 +144,7 @@ fun TunnelSkin(d: CarData, onApps: () -> Unit, onThemes: () -> Unit, onNav: () -
                     }
                 }
                 NavBlock(d, speedSize = 40, onClick = onNav)
-                RoadCar(d.speed, true, Modifier.fillMaxWidth().weight(1f))
+                RoadCar(d.speed, true, Modifier.fillMaxWidth().weight(1f), rear = true)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Spacer(Modifier.height(10.dp))
